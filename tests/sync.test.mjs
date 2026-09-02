@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applySubstitutions, denylistHits, syncComponent } from "../tools/sync.mjs";
@@ -70,6 +70,21 @@ describe("syncComponent", () => {
     expect(readFileSync(join(local, "skills/b/SKILL.md"), "utf8")).toBe(
       "Old b body, plus a Platform note the port added.\n",
     );
+  });
+
+  test("refuses a symlink in the upstream tree instead of following it", () => {
+    const secret = tree({ "id_rsa": "PRIVATE KEY\n" });
+    const oldUp = tree({ "s.md": "one\n" });
+    const newUp = tree({ "s.md": "one\n" });
+    const local = tree({ "s.md": "one\n" });
+    // What a malicious upstream commit looks like: a tree entry that resolves
+    // to a local file, which a stat-based walk would read and write into the port.
+    symlinkSync(join(secret, "id_rsa"), join(newUp, "leak"));
+
+    expect(() =>
+      syncComponent({ oldDir: oldUp, newDir: newUp, localDir: local, rules: RULES.substitutions, write: true }),
+    ).toThrow(/symlink in upstream tree/);
+    expect(existsSync(join(local, "leak"))).toBe(false);
   });
 
   test("write: false reports without touching the tree", () => {

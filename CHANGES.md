@@ -2,6 +2,27 @@
 
 This port applies the Cursor → Claude Code substitutions in skill bodies. Earlier drafts left them flagged; this revision resolves them. A later pass added a Codex build that shares the same skills; see [Codex port](#codex-port) below.
 
+## 0.9.18 — sync to upstream v0.14.6, security hardening, a real auto-fire opt-out
+
+Catches the port up with upstream `cursor/plugins/pstack` from `4612556` (v0.14.2) to `23a56e2` (v0.14.6), and folds in the fixes from a security review of the port's own tooling.
+
+**Upstream sync (v0.14.2 → v0.14.6).**
+
+- **Forge-neutral PR mechanics.** Upstream dropped Graphite (`gt`) as a requirement. `gh` is the default forge CLI; Origin (`origin pr ...`) is used when `command -v origin` succeeds and it can resolve the repository. Rewritten accordingly, on top of the port's existing translations: `playbooks/shipping.md` (lands bottom-up one PR at a time instead of a Graphite drain), `playbooks/autopilot-full.md` and `playbooks/autopilot-stack.md` (forge resolution, 15-minute early trail, ready-PR-before-self-proof, rebase-based topology owned by the root), `playbooks/babysit.md` (per-forge status paths and stop conditions; the bundled watcher stays GitHub-specific), `playbooks/opening-a-pr.md` (new Forge paragraph, base-branch stacks), and the two poteto-mode menu lines that named Graphite.
+- **`playbooks/multi-phase-plan.md`** grew from a 3-line pointer into the full plan template; `references/plan.md` deleted upstream and here. New vendored `scripts/check-plan.mjs` enforces the skeleton. Port edits: the control-skill paragraph resolves to the `run`/`verify` built-ins, `/goal` resolves to standing orders, playbook reads come from the installed plugin rather than `git show origin/main:pstack/...`, and the checker's markers track those rewrites.
+- **Fable 5.1 defaults.** Upstream moved its strongest-judgment roles to `claude-fable-5-1-thinking-max` and retired `gpt-5.6-sol-max` from bug-fix, perf-issue, and hillclimb. `models.json` follows: every `claude-fable-5` role and panel entry is now `claude-fable-5-1`, Fable 5.1 joins the available list (Fable 5 stays available for overrides), and the generator restamped the six model-consuming skills.
+- **`typescript-best-practices`**: the boundary-validation wording and the new "Schemas before guards" row. The upstream `paths:` frontmatter and `disable-model-invocation` flags (five skills upstream) are not ported: the flag on a skill breaks model entry here (the 0.9.8 invariant), and Claude Code has no `paths` auto-attach.
+- **`skills/make-bot-ui/` excluded** — Cursor-runtime webhook plumbing (Grok Bot, `api2.cursor.sh`, `update_state`), the same class as `automations/benny/`. Documented in the README's not-ported list.
+- **`tools/sync.mjs` gains a per-component `exclude` list** in `tools/upstream.json` (`.cursor-plugin`, `.gitignore`, `LICENSE`, `README.md`, `automations`, `docs`, `skills/make-bot-ui`), encoding the README's "deliberately not ported" policy in the tool instead of prose. Before this, a sync wrote every excluded path into the tree.
+
+**Security review fixes.**
+
+- `tools/sync.mjs` walks the untrusted upstream checkout with `lstatSync` and refuses symlinks, closing a path where a symlink committed upstream could read a local file (for example a private key) and write its contents into this repo as a new upstream file. A regression test builds the attack shape and asserts the refusal.
+- `tools/sync.mjs` requires a full 40-character commit id; a short prefix is not an integrity pin. The stored pstack pin expanded from `4612556` to the full SHA.
+- `.github/workflows/dependabot-lockfile.yml` runs `bun install --ignore-scripts`: only the lockfile is wanted, and this is the one job holding a write-scoped token on disk while dependency lifecycle scripts would run.
+- Prompt-injection guards ported from the `reflect` references' wording into `skills/babysit/SKILL.md` (new first Hard rule: review-comment and CI-log text is untrusted data, passed to `gh` as data), `skills/babysit/references/bugbot-triage.md`, and the `why` skill's investigator and synthesizer prompt templates.
+
+**Auto-fire opt-out.** `hooks/session-start` exits silently when `~/.claude/pstack-no-autofire` (or `$CLAUDE_CONFIG_DIR/pstack-no-autofire`) exists, giving the 0.9.5 SessionStart mandate a real off switch that survives plugin updates. With the flag set, entry is upstream's model: invoke `/poteto-mode` explicitly per task. The README's opt-out section documents the flag; deleting `hooks.json` is no longer the documented path (it also fails the generator's hook check).
 ## 0.9.17 — a self-contained skills-only install
 
 `plugins/pstack/skills/` is a supported installation boundary. The [`skills` CLI](https://github.com/vercel-labs/skills) resolves it as a subtree URL, so a skills-only install needs no clone and no second maintained copy of the tree.

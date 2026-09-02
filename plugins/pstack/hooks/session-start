@@ -5,4 +5,8 @@
 
 set -euo pipefail
 
+# Opt-out: create ~/.claude/pstack-no-autofire (or $CLAUDE_CONFIG_DIR/pstack-no-autofire)
+# to disable the mandate and use upstream's explicit-entry model (/poteto-mode per task).
+[ -e "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/pstack-no-autofire" ] && exit 0
+
 exec cat "$(cd "$(dirname "$0")" && pwd)/session-start-context.md"

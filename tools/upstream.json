@@ -4,7 +4,16 @@
     "pstack": {
       "upstreamPath": "pstack",
       "localPath": "plugins/pstack",
-      "sha": "4612556"
+      "sha": "23a56e2dac2efd54788056db8eced26e371d7b5e",
+      "exclude": [
+        ".cursor-plugin",
+        ".gitignore",
+        "LICENSE",
+        "README.md",
+        "automations",
+        "docs",
+        "skills/make-bot-ui"
+      ]
     },
     "cursor-team-kit": {
       "upstreamPath": "cursor-team-kit/skills",

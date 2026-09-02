@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Sync this port forward to a new upstream SHA.
 //
-//   bun tools/sync.mjs <component> <new-sha>     e.g. bun tools/sync.mjs pstack abc1234
+//   bun tools/sync.mjs <component> <new-sha>     full 40-char commit id, not a prefix
 //
 // Reads tools/upstream.json (remote + per-component pin) and
 // tools/substitutions.json (mechanical Cursor->Claude rewrites plus a denylist
@@ -19,7 +19,7 @@
 // material for the CHANGES.md entry.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -55,7 +55,13 @@ function listFiles(dir) {
   for (const entry of readdirSync(dir)) {
     if (entry === ".git" || entry === "node_modules") continue;
     const full = join(dir, entry);
-    if (statSync(full).isDirectory()) out.push(...listFiles(full));
+    // lstat, not stat: this walks an untrusted upstream checkout. statSync
+    // follows symlinks, so a symlink committed upstream and pointed at a local
+    // file would be read through and written into this repo as a new upstream
+    // file. An upstream skill tree has no legitimate symlinks, so fail loudly.
+    const st = lstatSync(full);
+    if (st.isSymbolicLink()) throw new Error(`${full}: symlink in upstream tree, refusing to sync`);
+    if (st.isDirectory()) out.push(...listFiles(full));
     else out.push(full);
   }
   return out;
@@ -63,10 +69,11 @@ function listFiles(dir) {
 
 // Compare old-upstream vs new-upstream vs local for one component tree.
 // Returns { written, manual, unchanged, counts } and writes clean updates.
-export function syncComponent({ oldDir, newDir, localDir, rules, write }) {
+export function syncComponent({ oldDir, newDir, localDir, rules, write, exclude = [] }) {
   const report = { written: [], manual: [], unchanged: 0, counts: new Map() };
   for (const newFile of listFiles(newDir)) {
     const rel = relative(newDir, newFile);
+    if (exclude.some((e) => rel === e || rel.startsWith(e + "/"))) continue;
     const localFile = join(localDir, rel);
     const oldFile = join(oldDir, rel);
     const newRaw = readFileSync(newFile);
@@ -116,8 +123,9 @@ function main() {
   const upstreamPath = join(repo, "tools/upstream.json");
   const upstream = JSON.parse(readFileSync(upstreamPath, "utf8"));
   const spec = upstream.components[component];
-  if (!spec || !newSha?.match(/^[0-9a-f]{7,40}$/)) {
+  if (!spec || !newSha?.match(/^[0-9a-f]{40}$/)) {
     console.error(`usage: bun tools/sync.mjs <${Object.keys(upstream.components).join("|")}> <new-sha>`);
+    console.error("<new-sha> must be the full 40-character commit id; a short prefix is not a pin.");
     process.exit(2);
   }
   const { substitutions, denylist } = JSON.parse(readFileSync(join(repo, "tools/substitutions.json"), "utf8"));
@@ -139,6 +147,7 @@ function main() {
       localDir: join(repo, spec.localPath),
       rules: substitutions,
       write: true,
+      exclude: spec.exclude ?? [],
     });
 
     const hits = report.written.flatMap((entry) => {

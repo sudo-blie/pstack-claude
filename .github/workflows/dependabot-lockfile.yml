@@ -34,7 +34,10 @@ jobs:
           bun-version: "1.3.14"
       - name: Regenerate lockfile
         working-directory: plugins/pstack/skills/poteto-mode/scripts
-        run: bun install
+        # --ignore-scripts: only the resolved lockfile is wanted here, and this
+        # is the one job that keeps its write-scoped token on disk. Without it a
+        # compromised dependency's lifecycle script runs next to that credential.
+        run: bun install --ignore-scripts
       - name: Commit if the lockfile moved
         env:
           # github.head_ref is attacker-controllable in general; quoting it via
