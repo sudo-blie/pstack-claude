@@ -1,4 +1,4 @@
-# JSON helpers for the Copilot hooks. POSIX awk, run under LC_ALL=C.
+# JSON helpers for the Antigravity and Copilot hooks. POSIX awk, run under LC_ALL=C.
 
 # Escapes s as JSON string content: backslash, double quote, tab, and carriage
 # return are escaped, and other control characters are dropped.
@@ -161,4 +161,25 @@ function jparse() {
 
 function jget(path) {
   return JT[path] == "string" ? jdecode(M[path]) : ""
+}
+
+# Reads a file under PSTACK_HOOKS without its trailing newline.
+function hook_text(name,    file, line, s, first) {
+  file = ENVIRON["PSTACK_HOOKS"] "/" name
+  s = ""
+  first = 1
+  while ((getline line < file) > 0) {
+    s = s (first ? "" : "\n") line
+    first = 0
+  }
+  close(file)
+  return s
+}
+
+# Encodes a multi-line string as JSON string content, escaping each line.
+function json_lines(body,    L, n, i, out) {
+  n = split(body, L, "\n")
+  out = ""
+  for (i = 1; i <= n; i++) out = out (i > 1 ? "\\n" : "") esc(L[i])
+  return out
 }

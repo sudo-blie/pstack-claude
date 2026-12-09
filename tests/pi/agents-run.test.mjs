@@ -27,6 +27,7 @@ describe("agent tool", () => {
       "--session-dir", join(w.agentDir, "pstack", "parent-session", "agents"),
       "--model", "anthropic/parent-model",
       "--thinking", "medium",
+      "--append-system-prompt", '<active_agent name="general-purpose" />',
       "--pstack-depth", "1",
     ]);
     expect(inv.prompt).toBe("-do it");
@@ -71,7 +72,7 @@ describe("agent tool", () => {
   test("list_agents and the completion notice name the child's transcript, and a resume lists the same path", async () => {
     const { w, pi, ctx } = setup({ script: { default: [{ sleep: 300 }, { reply: "done" }] } });
     const { details } = await pi.call("agent", { description: "watch me", prompt: "go", run_in_background: true }, ctx);
-    await waitFor(async () => (await listAgents(pi, ctx))[0].sessionFile);
+    await waitFor(async () => (await listAgents(pi, ctx))[0].sessionFile && w.invocations().length === 1);
     const [running] = await listAgents(pi, ctx);
     const [inv] = w.invocations();
     expect(running.status).toBe("running");
@@ -358,7 +359,10 @@ describe("stop_agent", () => {
     expect(notice(quiet)).toContain("stopped before it replied");
     expect(notice(chatty)).toContain("halfway");
     for (const id of [quiet, chatty]) expect(notice(id)).not.toContain("No project session");
-    for (const { options } of pi.messages) expect(options).toEqual({ triggerTurn: false });
+    for (const { options, message } of pi.messages) {
+      expect(options).toEqual({ triggerTurn: false });
+      expect(message.details.triggerTurn).toBe(false);
+    }
   });
 
   test("a stop that lands after the child exited, while a process still holds its pipes, signals nothing", async () => {
